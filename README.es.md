@@ -1,134 +1,117 @@
 # dotfiles-manager
 
-Un **gestor de dotfiles multi-perfil** minúsculo y sin dependencias, escrito en Bash puro.
-Ten varios conjuntos completos de dotfiles y cámbialos con un solo comando mediante
-enlaces simbólicos.
+Un **gestor de dotfiles multi-perfil** con interfaz gráfica GTK4 / libadwaita,
+escrito en Rust. Ten varios conjuntos completos de dotfiles y cámbialos con un
+solo comando mediante enlaces simbólicos.
 
 ```bash
 dotfiles use trabajo
 dotfiles use personal
 dotfiles use -        # vuelve al perfil anterior
+dotfiles gui          # abre la interfaz gráfica
 ```
 
-> ## ⚠️ Aviso de mantenimiento
->
-> **No voy a actualizar tan seguido este proyecto, ya que no estoy tan enfocado en esto.**
-> Funciona y es estable, pero no esperes respuestas rápidas a issues o PRs.
-> Los forks, parches y pull requests son siempre bienvenidos.
+Mantiene el **mismo formato en disco y el mismo estado** que la versión original
+en Bash puro (`profiles/<perfil>/profile.conf`, `profiles/<perfil>/dirs`,
+`profiles/<perfil>/files/…` y `~/.local/state/dotfiles`), así que los perfiles
+existentes siguen funcionando sin migración.
+
+> **Proyecto secundario, sin mantenimiento activo.** Funciona y es lo bastante
+> estable para usarlo, pero las respuestas a issues y PRs pueden tardar. Los
+> forks y parches son bienvenidos.
 
 ---
 
 ## Características
 
-- **Varios perfiles**: cada perfil replica `$HOME` completo.
-- **Cambio instantáneo**: solo se sustituyen los enlaces; tus archivos viven en el repo.
-- **Nunca se pierde nada**: lo que ya exista en el destino se mueve a un backup con fecha.
-- **Enlaces por archivo o por directorio completo** (ideal para `~/.config/nvim`).
-- **Patrones de exclusión** por perfil (cachés, archivos generados, secretos…).
-- **Adopta tus dotfiles actuales** con `dotfiles add`, incluso si son symlinks externos.
-- **Backups, undo y prune** incluidos.
-- **Diagnóstico** con `dotfiles doctor`.
-- **Bash 4+ puro**, sin dependencias (Git es opcional, solo para versionar el repo).
-- **Autocompletado** de Bash incluido.
+- **Perfiles** como árboles completos que replican `$HOME`; cambiar de perfil es
+  un solo comando.
+- **Interfaz gráfica** (GTK4 + libadwaita): perfiles, estado de los enlaces,
+  archivos gestionados, backups y diagnóstico, con botones para lo habitual.
+- **Enlaces por archivo o de directorio completo**: por defecto los directorios
+  se expanden archivo a archivo; si aparecen en `dirs`, se enlaza el directorio
+  entero.
+- **Conflictos seguros**: los archivos reales que ya existen se mueven a un
+  backup con fecha en lugar de sobrescribirse.
+- **Exclusiones glob** por perfil (`profile.conf`).
+- **Mantenimiento**: `doctor`, `undo`, `prune`, `diff` e integración con Git.
+
+## Requisitos
+
+- Rust (edición 2021; probado con 1.100)
+- GTK4 y libadwaita (cabeceras de desarrollo)
+
+En Arch Linux:
+
+```bash
+sudo pacman -S rust gtk4 libadwaita
+```
+
+En Debian/Ubuntu los paquetes son `rustc cargo libgtk-4-dev libadwaita-1-dev`.
 
 ## Instalación
 
 ```bash
-git clone https://github.com/sdkdll/dotfiles-manager.git
-cd dotfiles-manager
+git clone https://github.com/sdkdll/dotfiles-manager.git ~/dotfiles
+cd ~/dotfiles
 ./install.sh
 ```
 
-Instala:
+`install.sh` compila en modo release e instala:
 
-| Ruta | Qué |
-| --- | --- |
-| `~/.local/bin/dotfiles` | El comando |
-| `~/.local/share/bash-completion/completions/dotfiles` | Autocompletado |
+- `~/.local/bin/dotfiles`
+- `~/.local/share/applications/io.github.chajuu.Dotfiles.desktop`
+- `~/.local/share/bash-completion/completions/dotfiles`
 
-Puedes cambiar el destino con `BIN_DIR=/otra/ruta ./install.sh`, o desinstalar con
-`./install.sh --uninstall`. Asegúrate de tener `~/.local/bin` en el `PATH`.
+Usa `./install.sh --uninstall` para quitar el binario y la entrada de menú.
+También puedes compilar a mano:
+
+```bash
+cargo build --release
+install -Dm755 target/release/dotfiles ~/.local/bin/dotfiles
+```
 
 ## Inicio rápido
 
 ```bash
-dotfiles init --git                  # crea ~/dotfiles con el perfil "default"
-dotfiles add .bashrc .config/nvim    # adopta tus dotfiles actuales
-dotfiles status                      # ¿todo enlazado?
+# Inicializa el repo y el primer perfil (por defecto ~/dotfiles)
+dotfiles init --git
 
-dotfiles new trabajo --from default  # clona el perfil
-dotfiles use trabajo                 # cambia
-dotfiles use -                       # vuelve
+# Adopta archivos y directorios en el perfil activo
+dotfiles add .bashrc .config/nvim
+
+# Comprueba que todo está enlazado
+dotfiles status
+
+# Abre la interfaz gráfica
+dotfiles gui
+
+# Crea una variante y cámbiate a ella
+dotfiles new portatil --from default
+dotfiles use portatil
+dotfiles use -            # vuelve a default
+
+# Versiona tus dotfiles
+dotfiles git add -A
+dotfiles git commit -m "perfil portatil"
 ```
-
-## Comandos
-
-### Perfiles
-
-| Comando | Descripción |
-| --- | --- |
-| `dotfiles list` | Lista los perfiles (`*` = activo) |
-| `dotfiles current` | Muestra el perfil activo |
-| `dotfiles use <perfil>` | Cambia de perfil (`use -` vuelve al anterior) |
-| `dotfiles new <p> [--from <q>]` | Crea un perfil, opcionalmente clonado |
-| `dotfiles delete <p> [-y]` | Borra un perfil (se mueve a backups) |
-| `dotfiles diff <a> <b>` | Compara dos perfiles |
-
-### Archivos
-
-| Comando | Descripción |
-| --- | --- |
-| `dotfiles add <ruta>... [--into <p>]` | Adopta archivos/dirs en un perfil |
-| `dotfiles add <dir> --split` | Adopta un directorio enlazando archivo por archivo |
-| `dotfiles rm <ruta>... [-y]` | Deja de gestionar y devuelve el archivo a `$HOME` |
-| `dotfiles status` | Comprueba los enlaces (ok / conflictos / faltantes) |
-| `dotfiles link` | Re-crea y repara los enlaces del perfil activo |
-| `dotfiles unlink` | Quita todos los enlaces (los archivos siguen en el repo) |
-| `dotfiles edit [perfil]` | Abre el perfil en `$EDITOR` |
-
-### Mantenimiento
-
-| Comando | Descripción |
-| --- | --- |
-| `dotfiles doctor` | Diagnóstico completo: repo, git, enlaces, cobertura, backups |
-| `dotfiles undo [-l] [backup] [-f]` | Restaura el último backup (o uno concreto) |
-| `dotfiles prune [--days N] [-y]` | Borra backups con más de N días (30) |
-| `dotfiles backups` | Lista los backups |
-
-### Repositorio
-
-| Comando | Descripción |
-| --- | --- |
-| `dotfiles init [perfil] [--git]` | Crea el repo y el primer perfil |
-| `dotfiles git <args>` | Ejecuta git dentro del repo |
-| `dotfiles self` | Guarda una copia del gestor en `tools/dotfiles` |
-
-### Entorno
-
-| Variable | Por defecto |
-| --- | --- |
-| `DOTFILES_HOME` | `~/dotfiles` |
-| `XDG_STATE_HOME` | `~/.local/state` |
-| `NO_COLOR` | sin definir (color activado) |
 
 ## Cómo funciona
 
 ```
-~/dotfiles/
+dotfiles/
 ├── profiles/
-│   ├── default/
-│   │   ├── profile.conf   # descripción + patrones de exclusión
-│   │   ├── dirs           # directorios enlazados completos
-│   │   └── files/         # replica $HOME
-│   └── trabajo/
-│       └── ...
-└── tools/dotfiles         # copia versionada opcional del script
+│   └── <perfil>/
+│       ├── profile.conf   # descripción y exclusiones
+│       ├── dirs           # directorios enlazados completos
+│       └── files/         # árbol que replica $HOME
+└── .git/                  # opcional: historial de tus dotfiles
 ```
 
-- Cada entrada de `profiles/<p>/files/` se enlaza a la misma ruta relativa en `$HOME`.
-- Los **archivos** se enlazan siempre uno a uno.
-- Los **directorios** se recorren y se enlazan sus archivos, salvo que la ruta esté en
-  `profiles/<p>/dirs`: entonces se enlaza el directorio completo (un solo enlace).
+- Cada archivo de `profiles/<perfil>/files/` se enlaza en la misma ruta relativa
+  dentro de `$HOME`.
+- Los directorios se recorren y se enlazan sus archivos **salvo** que estén
+  listados en `profiles/<perfil>/dirs`; entonces se enlaza el directorio entero.
 - `profile.conf` admite:
 
 ```ini
@@ -137,33 +120,54 @@ exclude = .config/mi-app/cache/*
 exclude = .local/share/*
 ```
 
-- El estado (perfil activo, enlaces creados, backups) vive en
-  `~/.local/state/dotfiles/`, fuera del repo.
+## Comandos
 
-## Seguridad
+| Comando | Descripción |
+| --- | --- |
+| `dotfiles gui` | Abre la interfaz GTK4 |
+| `dotfiles list` | Lista los perfiles (el activo con `*`) |
+| `dotfiles current` | Muestra el perfil activo |
+| `dotfiles use <p>` | Cambia al perfil `<p>` (`use -` vuelve) |
+| `dotfiles new <p> [--from <q>]` | Crea un perfil, opcionalmente clonado |
+| `dotfiles delete <p> [-y]` | Borra un perfil (se mueve a backups) |
+| `dotfiles diff <a> <b>` | Compara dos perfiles |
+| `dotfiles add <ruta>...` | Adopta archivos/dirs en el perfil activo |
+| `dotfiles add <dir> --split` | Adopta un directorio archivo por archivo |
+| `dotfiles add <ruta> --into <p>` | Adopta en un perfil concreto |
+| `dotfiles rm <ruta>...` | Deja de gestionar y devuelve el archivo |
+| `dotfiles status` | Comprueba enlaces (ok / conflictos / faltantes) |
+| `dotfiles link` | Re-crea/repara los enlaces del perfil activo |
+| `dotfiles unlink` | Quita todos los enlaces (conserva el repo) |
+| `dotfiles edit [p]` | Abre un perfil en `$EDITOR` |
+| `dotfiles doctor` | Diagnóstico de repo, enlaces y estado |
+| `dotfiles undo [-l] [b]` | Restaura el último backup (o el indicado) |
+| `dotfiles prune [--days N]` | Borra backups con más de N días (30 por defecto) |
+| `dotfiles backups` | Lista las copias de seguridad |
+| `dotfiles init [p] [--git]` | Crea el repo y el perfil inicial |
+| `dotfiles git <args>` | Ejecuta Git dentro del repo |
+| `dotfiles self` | Explica dónde vive el código del gestor |
 
-- Al activar un perfil, cualquier archivo real en el destino se **mueve a un backup**
-  (`~/.local/state/dotfiles/backups/<fecha>/`); nunca se borra.
-- `dotfiles use` solo elimina enlaces que apuntan al repo; no toca archivos ajenos.
-- Al adoptar un symlink externo se copia el contenido real al repo y se deja de depender
-  del origen.
-- `dotfiles undo` restaura el backup más reciente (o el que elijas).
+## Estado y backups
 
-## Requisitos
+El gestor guarda su estado en `${XDG_STATE_HOME:-~/.local/state}/dotfiles`:
+`active`, `previous`, `links` y `dirs`. Los conflictos se respaldan en
+`backups/<fecha>/` y los perfiles borrados en `backups/deleted-<fecha>/`.
 
-- Bash 4 o superior
-- Coreutils estándar (`find`, `readlink`, `sort`, `sed`, `awk`, `cp`, `mv`, `ln`)
-- Git (opcional, recomendado)
+- `dotfiles use` solo elimina enlaces que apuntan al repo; nunca toca archivos
+  ajenos.
+- Al adoptar un enlace simbólico externo, su contenido real se copia al repo.
 
-## Tests
+## Migrar desde v1 (Bash)
+
+v2 lee los mismos perfiles y el mismo estado que v1, así que puedes reemplazar
+el binario y seguir con tu configuración. Para volver atrás, la implementación
+v1 está en la etiqueta `v1.1.0`:
 
 ```bash
-./tests/smoke.sh
+git checkout v1.1.0
+install -Dm755 dotfiles ~/.local/bin/dotfiles
 ```
-
-Ejecuta todo el flujo en un `$HOME` temporal (init, add, cambio de perfil, conflicto,
-undo, relink, borrado) y muestra los resultados.
 
 ## Licencia
 
-[MIT](LICENSE) © 2026 sdkdll
+MIT — ver [LICENSE](LICENSE).

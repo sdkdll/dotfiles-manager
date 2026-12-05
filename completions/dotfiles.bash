@@ -7,7 +7,7 @@ _dotfiles() {
     prev="${COMP_WORDS[COMP_CWORD-1]}"
   }
 
-  local cmds="init list ls current use switch new delete add adopt rm unmanage status st link relink unlink diff edit backups doctor check undo restore prune clean self git version help"
+  local cmds="gui init list ls current use switch new delete add adopt rm unmanage status st link relink unlink diff edit backups doctor check undo restore prune clean self git version help"
   local repo="${DOTFILES_HOME:-$HOME/dotfiles}"
 
   _dotfiles_profiles() {
@@ -29,12 +29,20 @@ _dotfiles() {
     use|switch|delete|edit)
       COMPREPLY=( $(compgen -W "$(_dotfiles_profiles) -" -- "$cur") ) ;;
     new)
-      COMPREPLY=() ;;
+      if [ "$prev" = "--from" ]; then
+        COMPREPLY=( $(compgen -W "$(_dotfiles_profiles)" -- "$cur") )
+      else
+        COMPREPLY=( $(compgen -W "--from" -- "$cur") )
+      fi ;;
     diff)
       COMPREPLY=( $(compgen -W "$(_dotfiles_profiles)" -- "$cur") ) ;;
     add|adopt|rm|unmanage)
       [ "$prev" = "--into" ] && { COMPREPLY=( $(compgen -W "$(_dotfiles_profiles)" -- "$cur") ); return 0; }
-      COMPREPLY=( $(compgen -f -- "$cur") ) ;;
+      COMPREPLY=( $(compgen -f -- "$cur") $(compgen -W "--into --split" -- "$cur") ) ;;
+    undo|restore)
+      COMPREPLY=( $(compgen -W "-l --list -f --force" -- "$cur") ) ;;
+    prune|clean)
+      COMPREPLY=( $(compgen -W "--days -y --yes" -- "$cur") ) ;;
     git)
       COMPREPLY=( $(compgen -W "add commit push pull status log diff checkout branch stash" -- "$cur") ) ;;
   esac

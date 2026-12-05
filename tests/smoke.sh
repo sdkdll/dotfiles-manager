@@ -1,20 +1,31 @@
 #!/usr/bin/env bash
-# Pruebas de humo: ejecuta todo el flujo en un $HOME temporal.
+# Pruebas de humo: ejecuta el flujo completo en un $HOME temporal.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DF="$ROOT/dotfiles"
+DF="${DF:-$ROOT/target/debug/dotfiles}"
+
+if [ ! -x "$DF" ]; then
+  echo "Compilando $DF…"
+  cargo build --manifest-path "$ROOT/Cargo.toml" || exit 1
+fi
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 export HOME="$TMP/home"
 export XDG_STATE_HOME="$TMP/state"
 export NO_COLOR=1
-mkdir -p "$HOME/.config/nvim" "$HOME/.config/kitty"
+export GIT_CONFIG_GLOBAL=/dev/null
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+mkdir -p "$HOME/.config/nvim" "$HOME/.config/kitty" "$HOME/.config/split"
 
-printf 'bashrc\n'  > "$HOME/.bashrc"
-printf 'init\n'    > "$HOME/.config/nvim/init.lua"
-printf 'kitty\n'   > "$HOME/.config/kitty/kitty.conf"
+printf 'bashrc\n' > "$HOME/.bashrc"
+printf 'init\n'   > "$HOME/.config/nvim/init.lua"
+printf 'kitty\n'  > "$HOME/.config/kitty/kitty.conf"
+printf 'a\n'      > "$HOME/.config/split/a.conf"
+printf 'b\n'      > "$HOME/.config/split/b.conf"
 
 pass=0
 fail=0
@@ -30,47 +41,69 @@ check() {
 run() { "$DF" "$@" >/dev/null 2>&1; }
 
 # init + add
-run init
-check "init crea el perfil default"   '[ -d "$HOME/dotfiles/profiles/default/files" ]'
+run init --git
+check "init crea el perfil default"    '[ -d "$HOME/dotfiles/profiles/default/files" ]'
+check "init crea profile.conf"         '[ -f "$HOME/dotfiles/profiles/default/profile.conf" ]'
+check "init crea el repo git"          '[ -d "$HOME/dotfiles/.git" ]'
+
 run add .bashrc .config/nvim
 check "add enlaza el archivo"          '[ -L "$HOME/.bashrc" ]'
 check "add conserva el contenido"      '[ "$(cat "$HOME/.bashrc")" = bashrc ]'
 check "add enlaza el directorio"       '[ -L "$HOME/.config/nvim" ]'
 check "status sin incidencias"         '"$DF" status | grep -q "0 incidencias"'
 
+run add --split .config/split
+check "split enlaza archivo por archivo" '[ -L "$HOME/.config/split/a.conf" ] && [ ! -L "$HOME/.config/split" ]'
+check "split conserva el contenido"      '[ "$(cat "$HOME/.config/split/b.conf")" = b ]'
+
 # perfiles
-run new portatil --from default
-check "new clona el perfil"            '[ -f "$HOME/dotfiles/profiles/portatil/files/.bashrc" ]'
-run use portatil
-check "use activa el perfil"           '[ "$("$DF" current)" = portatil ]'
+check "list marca el activo"           '"$DF" list | grep -q "\* default"'
+run new copia --from default
+check "new crea el perfil copia"       '[ -d "$HOME/dotfiles/profiles/copia/files" ]'
+check "diff sin diferencias"           '[ -z "$("$DF" diff default copia 2>/dev/null)" ]'
+run use copia
+check "use cambia el activo"           '[ "$("$DF" current)" = copia ]'
 run use -
 check "use - vuelve al anterior"       '[ "$("$DF" current)" = default ]'
-run diff default portatil
-check "diff funciona"                  '"$DF" diff default portatil >/dev/null'
 
-# conflicto + backup + undo
-rm "$HOME/.bashrc"
-printf 'manual\n' > "$HOME/.bashrc"
-run use default
-check "conflicto se respalda"          'ls "$XDG_STATE_HOME"/dotfiles/backups/*/.bashrc >/dev/null 2>&1'
-run undo
-check "undo restaura el original"      '[ "$(cat "$HOME/.bashrc")" = manual ]'
+# rm devuelve el archivo
+run rm .bashrc -y
+check "rm quita el enlace"             '[ ! -L "$HOME/.bashrc" ]'
+check "rm devuelve el contenido"       '[ "$(cat "$HOME/.bashrc")" = bashrc ]'
 
-# reparar y diagnosticar
+# reparar enlaces
+run add .bashrc
+run unlink -y
+check "unlink deja incidencias"        '! "$DF" status | grep -q "0 incidencias"'
 run link
-check "link repara el enlace"          '[ -L "$HOME/.bashrc" ]'
-run doctor
-check "doctor sale con 0"              '"$DF" doctor >/dev/null'
+check "link repara los enlaces"        '"$DF" status | grep -q "0 incidencias"'
 
-# dejar de gestionar
-run rm .config/nvim -y
-check "rm devuelve el directorio"      '[ -f "$HOME/.config/nvim/init.lua" ] && [ ! -L "$HOME/.config/nvim" ]'
-run add .config/nvim
-check "add lo vuelve a enlazar"        '[ -L "$HOME/.config/nvim" ]'
+# doctor (todo correcto antes de provocar conflictos)
+check "doctor sin errores"             '"$DF" doctor | grep -q "Todo correcto"'
 
-# borrar perfil
-run delete portatil -y
-check "delete borra el perfil"         '[ ! -d "$HOME/dotfiles/profiles/portatil" ]'
+# conflicto -> backup -> undo
+rm "$HOME/.bashrc"
+printf 'local\n' > "$HOME/.bashrc"
+run use default
+check "use respalda el conflicto"      '[ -L "$HOME/.bashrc" ]'
+check "el backup existe"               'ls "$XDG_STATE_HOME/dotfiles/backups"/*/.bashrc >/dev/null 2>&1'
+check "undo -l lista el backup"        '"$DF" undo -l | grep -q "^  [0-9]"'
+run undo
+check "undo restaura el archivo real"  '[ ! -L "$HOME/.bashrc" ] && [ "$(cat "$HOME/.bashrc")" = local ]'
 
-printf '\n%d passed, %d failed\n' "$pass" "$fail"
+# borrar y recuperar un perfil
+run delete copia -y
+check "delete quita el perfil"         '[ ! -d "$HOME/dotfiles/profiles/copia" ]'
+DEL="$(find "$XDG_STATE_HOME/dotfiles/backups" -maxdepth 1 -type d -name "deleted-*" | head -1)"
+check "delete mueve el perfil a backups" '[ -n "$DEL" ]'
+run undo "$(basename "$DEL")"
+check "undo recupera el perfil borrado" '[ -d "$HOME/dotfiles/profiles/copia/files" ]'
+
+# prune
+mkdir -p "$XDG_STATE_HOME/dotfiles/backups/viejo"
+touch -d '40 days ago' "$XDG_STATE_HOME/dotfiles/backups/viejo"
+run prune --days 30 -y
+check "prune borra backups antiguos"   '[ ! -d "$XDG_STATE_HOME/dotfiles/backups/viejo" ]'
+
+printf '\n%d ok, %d fallo(s)\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

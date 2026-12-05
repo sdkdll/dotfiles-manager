@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dotfiles
+Comment=Gestor de perfiles de dotfiles
+Exec=dotfiles gui
+Icon=applications-system
+Terminal=false
+Categories=Settings;
+Keywords=perfiles;config;symlinks;
+StartupWMClass=io.github.chajuu.Dotfiles
