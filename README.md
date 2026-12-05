@@ -17,7 +17,7 @@ It keeps the **same on-disk format and state** as the original pure-Bash version
 working without migration.
 
 > [!WARNING]
-> Vibe Coded Project: This is a fully vibe-coded project. If you are uncomfortable with this, please feel free to ignore this repository.
+> **Vibe Coded Project:** This is a fully vibe-coded project. If you are uncomfortable with this, please feel free to ignore this repository.
 
 > **Side project, not actively maintained.** It works and is stable enough to
 > use, but expect slow replies to issues and pull requests. Forks and patches
