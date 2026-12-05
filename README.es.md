@@ -16,6 +16,10 @@ en Bash puro (`profiles/<perfil>/profile.conf`, `profiles/<perfil>/dirs`,
 `profiles/<perfil>/files/…` y `~/.local/state/dotfiles`), así que los perfiles
 existentes siguen funcionando sin migración.
 
+Warning
+
+Vibe Coded Project: This is a fully vibe-coded project. If you are uncomfortable with this, please feel free to ignore this repository.  
+
 > **Proyecto secundario, sin mantenimiento activo.** Funciona y es lo bastante
 > estable para usarlo, pero las respuestas a issues y PRs pueden tardar. Los
 > forks y parches son bienvenidos.
